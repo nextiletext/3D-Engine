@@ -1,0 +1,1835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D Car Engine Viewer — CAD Engineering Lab</title>
+  <style>
+    :root {
+      --bg: #06090f;
+      --bg-elev: #0c111b;
+      --panel: #0f1522;
+      --surface: #151d2e;
+      --surface-hover: #1d273d;
+      --border: #232f48;
+      --border-strong: #324365;
+      --text: #e6eefc;
+      --muted: #8b9bb8;
+      --dim: #5c6c89;
+      --accent: #38bdf8;
+      --orange: #f97316;
+      --intake: #38bdf8;
+      --compress: #fbbf24;
+      --power: #fb7185;
+      --power-hot: #ff6b2b;
+      --exhaust: #94a3b8;
+      --green: #34d399;
+      --purple: #a78bfa;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body { display: flex; flex-direction: column; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--panel); }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ================= HEADER ================= */
+    header {
+      min-height: 54px;
+      background: linear-gradient(180deg, #111827 0%, #0d1320 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      z-index: 30;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-shrink: 0;
+    }
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #f97316, #dc2626);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 16px rgba(249, 115, 22, 0.35), inset 0 1px 0 rgba(255,255,255,0.25);
+    }
+    .brand h1 {
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      line-height: 1.1;
+    }
+    .brand p {
+      font-size: 10.5px;
+      color: var(--muted);
+      line-height: 1.2;
+    }
+
+    .engine-tabs {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .tab-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .tab-btn:hover { color: var(--text); background: var(--surface-hover); border-color: var(--border-strong); }
+    .tab-btn.active {
+      background: rgba(249, 115, 22, 0.16);
+      border-color: var(--orange);
+      color: #fdba74;
+      box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.22);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .icon-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .icon-btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .icon-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: #bae6fd;
+    }
+    .icon-btn.sound-on {
+      background: rgba(52, 211, 153, 0.16);
+      border-color: var(--green);
+      color: #a7f3d0;
+    }
+
+    /* ================= WORKSPACE ================= */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .viewport-wrap {
+      flex: 1;
+      position: relative;
+      background:
+        radial-gradient(circle at 50% 42%, #141d30 0%, #090e18 58%, #05080d 100%);
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    canvas:active { cursor: grabbing; }
+
+    /* Floating Overlays */
+    .overlay-tl {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+      max-width: 300px;
+    }
+    .hud-card {
+      background: rgba(11, 16, 28, 0.84);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(50, 67, 101, 0.72);
+      border-radius: 8px;
+      padding: 7px 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+    .hud-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .hud-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--orange);
+      box-shadow: 0 0 8px var(--orange);
+    }
+    .hud-sub {
+      font-size: 10.5px;
+      color: var(--muted);
+      margin-top: 2px;
+      line-height: 1.3;
+    }
+
+    .overlay-tr {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      max-width: 48%;
+    }
+    .pill-btn {
+      background: rgba(11, 16, 28, 0.84);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(50, 67, 101, 0.72);
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .pill-btn:hover { color: #fff; border-color: var(--accent); }
+    .pill-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+      color: #e0f2fe;
+    }
+
+    .overlay-bl {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      pointer-events: none;
+    }
+    .mini-stat {
+      background: rgba(11, 16, 28, 0.82);
+      border: 1px solid rgba(50, 67, 101, 0.65);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+    .mini-stat b { color: #fff; }
+
+    .overlay-bottom {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(11, 16, 28, 0.84);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(50, 67, 101, 0.72);
+      border-radius: 999px;
+      padding: 5px 13px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 10.5px;
+      color: var(--muted);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-dot { width: 7px; height: 7px; border-radius: 50%; }
+
+    /* ================= SIDEBAR ================= */
+    aside {
+      width: 390px;
+      flex-shrink: 0;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: width 0.2s ease, opacity 0.2s ease;
+    }
+    aside.collapsed {
+      width: 0;
+      border-left: none;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .side-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: var(--bg-elev);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .side-tab {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      padding: 9px 4px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .side-tab:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+    .side-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: rgba(56, 189, 248, 0.06);
+    }
+
+    .side-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0;
+    }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    .section {
+      padding: 12px 13px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sec-label {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #6f82a3;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .btn-row { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+    .btn-primary {
+      background: linear-gradient(135deg, #f97316, #ea580c);
+      border: none;
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 7px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      flex: 1.2;
+      box-shadow: 0 2px 10px rgba(249, 115, 22, 0.25);
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-sec {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 6px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      flex: 1;
+      transition: all 0.14s ease;
+    }
+    .btn-sec:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .btn-sec.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: #bae6fd;
+    }
+
+    .slider-row { margin-top: 9px; }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      margin-bottom: 5px;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      background: #233049;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--orange);
+      border: 2px solid var(--panel);
+      cursor: pointer;
+      box-shadow: 0 0 6px rgba(249, 115, 22, 0.5);
+    }
+    input[type="range"].blue-thumb::-webkit-slider-thumb {
+      background: var(--accent);
+      box-shadow: 0 0 6px rgba(56, 189, 248, 0.5);
+    }
+
+    /* Layer Checkboxes */
+    .layer-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .toggle-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .toggle-chip input { accent-color: var(--accent); cursor: pointer; }
+    .toggle-chip.on {
+      color: var(--text);
+      border-color: rgba(56, 189, 248, 0.4);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    /* Telemetry Grid */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .stat-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 9px;
+    }
+    .stat-k {
+      font-size: 9.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .stat-v {
+      font-size: 15px;
+      font-weight: 800;
+      color: #fff;
+      margin-top: 2px;
+    }
+    .stat-u { font-size: 10px; color: var(--dim); font-weight: 600; }
+
+    /* Firing Order Strip */
+    .cyl-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .cyl-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 8px;
+      cursor: pointer;
+      transition: transform 0.1s ease, border-color 0.12s ease;
+    }
+    .cyl-card:hover { transform: translateY(-1px); }
+    .cyl-card.selected { box-shadow: 0 0 0 1px #fff; }
+    .cyl-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+    .cyl-name { font-size: 11px; font-weight: 700; color: #f1f5f9; }
+    .cyl-badge {
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .cyl-bar-bg {
+      height: 4px;
+      width: 100%;
+      background: rgba(0,0,0,0.35);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .cyl-bar-fill { height: 100%; width: 0%; border-radius: 99px; }
+
+    /* Charts */
+    .chart-box {
+      background: #0a0f1a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+    }
+    .chart-box svg { display: block; width: 100%; height: auto; }
+
+    /* Specs & Info */
+    .spec-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11.5px;
+      padding: 5px 0;
+      border-bottom: 1px solid rgba(35, 47, 72, 0.55);
+    }
+    .spec-row:last-child { border-bottom: none; }
+    .spec-k { color: var(--muted); }
+    .spec-v { color: var(--text); font-weight: 600; text-align: right; }
+
+    .info-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 9px 10px;
+      margin-top: 8px;
+      font-size: 11.5px;
+      line-height: 1.48;
+      color: #cbd5e1;
+    }
+    .info-card strong {
+      display: block;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 3px;
+    }
+    .c-pro strong { color: var(--green); }
+    .c-con strong { color: var(--power); }
+    .c-ex strong { color: var(--compress); }
+
+    .kbd-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 5px 10px;
+      font-size: 11px;
+      color: var(--muted);
+      align-items: center;
+    }
+    kbd {
+      background: #0a0f1a;
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 10px;
+      color: #e2e8f0;
+      font-family: ui-monospace, monospace;
+      text-align: center;
+    }
+
+    @media (max-width: 980px) {
+      .workspace { flex-direction: column; }
+      aside {
+        width: 100% !important;
+        max-height: 46vh;
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+      aside.collapsed { max-height: 0; border-top: none; }
+      .overlay-bottom { display: none; }
+      .overlay-tr { max-width: 60%; }
+    }
+  </style>
+</head>
+<body>
+  <!-- ================= TOP HEADER ================= -->
+  <header>
+    <div class="brand">
+      <div class="brand-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+        </svg>
+      </div>
+      <div>
+        <h1>3D Car Engine Viewer</h1>
+        <p>CAD Combustion Architecture Lab</p>
+      </div>
+    </div>
+
+    <div class="engine-tabs" id="engine-tabs">
+      <button class="tab-btn active" data-engine="i4">1. I4</button>
+      <button class="tab-btn" data-engine="boxer">2. Boxer H4</button>
+      <button class="tab-btn" data-engine="v6">3. V6</button>
+      <button class="tab-btn" data-engine="v8">4. V8</button>
+      <button class="tab-btn" data-engine="v12">5. V12</button>
+      <button class="tab-btn" data-engine="wankel">6. Wankel</button>
+    </div>
+
+    <div class="header-actions">
+      <button class="icon-btn" id="btn-sound" title="Toggle Web Audio Engine Synthesizer">
+        <span id="sound-dot" style="width:7px;height:7px;border-radius:50%;background:#64748b;"></span>
+        <span id="sound-label">Sound OFF</span>
+      </button>
+      <button class="icon-btn active" id="btn-sidebar" title="Toggle Inspector Panel">Panel</button>
+    </div>
+  </header>
+
+  <!-- ================= MAIN WORKSPACE ================= -->
+  <div class="workspace">
+    <div class="viewport-wrap" id="viewport-wrap">
+      <canvas id="engine-canvas"></canvas>
+
+      <div class="overlay-tl">
+        <div class="hud-card">
+          <div class="hud-title">
+            <span class="hud-dot"></span>
+            <span id="hud-name">Inline-4 (I4) DOHC 16V</span>
+          </div>
+          <div class="hud-sub" id="hud-sub">Drag to orbit • Scroll to zoom • Space play/pause • R reset</div>
+        </div>
+      </div>
+
+      <div class="overlay-tr" id="cam-presets">
+        <button class="pill-btn active" data-cam="iso">Iso</button>
+        <button class="pill-btn" data-cam="front">Front</button>
+        <button class="pill-btn" data-cam="rear">Rear</button>
+        <button class="pill-btn" data-cam="side">Side</button>
+        <button class="pill-btn" data-cam="top">Top</button>
+        <button class="pill-btn" data-cam="inside">Close-Up</button>
+      </div>
+
+      <div class="overlay-bl">
+        <div class="mini-stat mono">FPS <b id="hud-fps">60</b></div>
+        <div class="mini-stat mono">ANGLE <b id="hud-angle">0°</b></div>
+        <div class="mini-stat mono">RPM <b id="hud-rpm">420</b></div>
+      </div>
+
+      <div class="overlay-bottom">
+        <span class="legend-item"><span class="legend-dot" style="background:var(--intake)"></span>Intake</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--compress)"></span>Compression</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--power-hot)"></span>Power / Spark</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--exhaust)"></span>Exhaust</span>
+      </div>
+    </div>
+
+    <!-- ================= INSPECTOR SIDEBAR ================= -->
+    <aside id="sidebar">
+      <div class="side-tabs">
+        <button class="side-tab active" data-stab="controls">Controls</button>
+        <button class="side-tab" data-stab="telemetry">Telemetry</button>
+        <button class="side-tab" data-stab="firing">Firing</button>
+        <button class="side-tab" data-stab="specs">Specs</button>
+      </div>
+
+      <div class="side-body">
+        <!-- TAB 1: CONTROLS & LAYERS -->
+        <div class="tab-pane active" id="pane-controls">
+          <div class="section">
+            <div class="sec-label">
+              <span>Playback & Crank</span>
+              <span class="mono" id="lbl-speed-mode" style="color:var(--accent);">Idle / Cruise</span>
+            </div>
+            <div class="btn-row">
+              <button class="btn-primary" id="btn-play">Pause</button>
+              <button class="btn-sec" id="btn-step">+15° Step</button>
+              <button class="btn-sec" id="btn-reset-cam">Reset Cam</button>
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <span style="color:var(--muted);">Engine Speed (RPM)</span>
+                <span class="mono" id="lbl-rpm" style="color:#fdba74;font-weight:700;">420 RPM</span>
+              </div>
+              <input type="range" id="slider-rpm" min="0" max="100" step="0.5" value="38" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <span style="color:var(--muted);">Throttle Opening</span>
+                <span class="mono" id="lbl-throttle" style="color:#bae6fd;font-weight:700;">55%</span>
+              </div>
+              <input type="range" class="blue-thumb" id="slider-throttle" min="0" max="100" step="1" value="55" />
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="sec-label"><span>Render Style</span></div>
+            <div class="btn-row">
+              <button class="btn-sec active" data-mode="cutaway">Cutaway</button>
+              <button class="btn-sec" data-mode="solid">Solid</button>
+              <button class="btn-sec" data-mode="wireframe">Wire</button>
+              <button class="btn-sec" data-mode="xray">X-Ray</button>
+            </div>
+            <div class="layer-grid" style="margin-top:6px;">
+              <label class="toggle-chip" id="chip-invert">
+                <input type="checkbox" id="opt-invert" /> Invert Orbit
+              </label>
+              <label class="toggle-chip on" id="chip-turbo">
+                <input type="checkbox" id="opt-turbo" checked /> Turbocharger
+              </label>
+            </div>
+          </div>
+
+          <div class="section" style="border-bottom:none;">
+            <div class="sec-label"><span>3D Sub-Assembly Layers</span></div>
+            <div class="layer-grid" id="layer-grid">
+              <label class="toggle-chip on"><input type="checkbox" data-layer="block" checked /> Block / Sump</label>
+              <label class="toggle-chip on"><input type="checkbox" data-layer="crank" checked /> Crankshaft</label>
+              <label class="toggle-chip on"><input type="checkbox" data-layer="pistons" checked /> Pistons & Rods</label>
+              <label class="toggle-chip on"><input type="checkbox" data-layer="valvetrain" checked /> DOHC & Valves</label>
+              <label class="toggle-chip on"><input type="checkbox" data-layer="timing" checked /> Timing Belt</label>
+              <label class="toggle-chip on"><input type="checkbox" data-layer="manifolds" checked /> Manifolds</label>
+              <label class="toggle-chip on"><input type="checkbox" data-layer="flywheel" checked /> Flywheel</label>
+              <label class="toggle-chip on"><input type="checkbox" data-layer="combustion" checked /> Combustion FX</label>
+              <label class="toggle-chip on"><input type="checkbox" data-layer="particles" checked /> Airflow Pulses</label>
+              <label class="toggle-chip on"><input type="checkbox" data-layer="grid" checked /> CAD Floor Grid</label>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: TELEMETRY & GRAPHS -->
+        <div class="tab-pane" id="pane-telemetry">
+          <div class="section">
+            <div class="sec-label"><span>Live Physics Telemetry</span></div>
+            <div class="stat-grid">
+              <div class="stat-box"><div class="stat-k">Torque Est.</div><div class="stat-v mono" id="t-torque">0 <span class="stat-u">Nm</span></div></div>
+              <div class="stat-box"><div class="stat-k">Power Est.</div><div class="stat-v mono" id="t-hp">0 <span class="stat-u">HP</span></div></div>
+              <div class="stat-box"><div class="stat-k">Piston Speed</div><div class="stat-v mono" id="t-pspeed">0.0 <span class="stat-u">m/s</span></div></div>
+              <div class="stat-box"><div class="stat-k">Firing Freq</div><div class="stat-v mono" id="t-freq">0.0 <span class="stat-u">Hz</span></div></div>
+              <div class="stat-box"><div class="stat-k">Oil Pressure</div><div class="stat-v mono" id="t-oil">0.0 <span class="stat-u">bar</span></div></div>
+              <div class="stat-box"><div class="stat-k">Coolant Temp</div><div class="stat-v mono" id="t-temp">88 <span class="stat-u">°C</span></div></div>
+              <div class="stat-box"><div class="stat-k">Air-Fuel Ratio</div><div class="stat-v mono" id="t-afr">14.7 <span class="stat-u">:1</span></div></div>
+              <div class="stat-box"><div class="stat-k">Firing Events</div><div class="stat-v mono" id="t-fires">0</div></div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="sec-label">
+              <span>P-V Indicator Diagram (Cyl #1)</span>
+              <span class="mono" style="color:var(--power);">Pressure vs Vol</span>
+            </div>
+            <div class="chart-box">
+              <svg id="svg-pv" viewBox="0 0 320 155" width="320" height="155"></svg>
+            </div>
+          </div>
+
+          <div class="section" style="border-bottom:none;">
+            <div class="sec-label">
+              <span>Crank Angle Oscilloscope (0–720°)</span>
+              <span class="mono" style="color:var(--accent);">Pos / Lift / P</span>
+            </div>
+            <div class="chart-box">
+              <svg id="svg-scope" viewBox="0 0 320 155" width="320" height="155"></svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: FIRING ORDER -->
+        <div class="tab-pane" id="pane-firing">
+          <div class="section" style="border-bottom:none;">
+            <div class="sec-label">
+              <span id="firing-title">4-Stroke Firing Order</span>
+              <span class="mono" id="firing-seq" style="color:var(--accent);">1-3-4-2</span>
+            </div>
+            <div class="cyl-grid" id="cyl-grid"></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: SPECS & SHORTCUTS -->
+        <div class="tab-pane" id="pane-specs">
+          <div class="section">
+            <div class="sec-label"><span>Architecture Specs</span></div>
+            <div id="specs-list"></div>
+            <div class="info-card c-pro"><strong>Strengths</strong><span id="spec-pros"></span></div>
+            <div class="info-card c-con"><strong>Trade-offs</strong><span id="spec-cons"></span></div>
+            <div class="info-card c-ex"><strong>Iconic Examples</strong><span id="spec-ex"></span></div>
+          </div>
+          <div class="section" style="border-bottom:none;">
+            <div class="sec-label"><span>Keyboard & Touch Shortcuts</span></div>
+            <div class="kbd-grid">
+              <kbd>Space</kbd><span>Play / Pause simulation</span>
+              <kbd>R</kbd><span>Reset camera view</span>
+              <kbd>1–6</kbd><span>Switch engine architecture</span>
+              <kbd>↑ / ↓</kbd><span>Adjust RPM slider</span>
+              <kbd>Drag</kbd><span>Trackball orbit with inertia</span>
+              <kbd>Scroll</kbd><span>Zoom in (up) / out (down)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. ENGINE DATABASE (6 ARCHITECTURES)
+  // =========================================================================
+  const ENGINES = {
+    i4: {
+      id: 'i4', name: 'Inline-4 (I4) DOHC 16V', firing: '1-3-4-2',
+      layout: '4 cylinders vertical in-line', displacementL: 2.0, strokeMM: 86,
+      peakTorqueNm: 260, peakTorqueRpm: 4200, redline: 7200, cylCount: 4,
+      balance: 'Good primary; secondary vibration',
+      pros: 'Compact, lightweight, low manufacturing cost, easy maintenance, and strong efficiency in front-wheel-drive chassis.',
+      cons: 'Unbalanced secondary vertical forces above 2.0L unless fitted with twin balance shafts.',
+      examples: 'Honda Civic Type R (K20C1), Toyota GR Corolla, VW Golf GTI (EA888), Mazda MX-5.'
+    },
+    boxer: {
+      id: 'boxer', name: 'Boxer (Flat-4) H4 180°', firing: '1-3-2-4',
+      layout: 'Horizontally opposed (2+2 at 180°)', displacementL: 2.4, strokeMM: 86,
+      peakTorqueNm: 290, peakTorqueRpm: 4400, redline: 7500, cylCount: 4,
+      balance: 'Near-perfect primary & secondary',
+      pros: 'Ultra-low center of gravity improves cornering balance; opposing pistons naturally cancel inertia forces.',
+      cons: 'Wider engine bay packaging, two separate cylinder heads/DOHC banks, harder spark plug service.',
+      examples: 'Toyota GR86 / Subaru BRZ (FA24), Subaru WRX STI (EJ25), Porsche 718 Cayman.'
+    },
+    v6: {
+      id: 'v6', name: 'V6 (60°) DOHC 24V', firing: '1-2-3-4-5-6',
+      layout: 'Two banks of 3 cylinders at 60°', displacementL: 3.5, strokeMM: 84,
+      peakTorqueNm: 390, peakTorqueRpm: 4600, redline: 7500, cylCount: 6,
+      balance: 'Very smooth with split-pin crank',
+      pros: 'Short longitudinal length fits transverse bays while delivering strong mid-range torque and smooth refinement.',
+      cons: 'More complex dual-bank DOHC timing chains and tighter exhaust manifold packaging than an I4.',
+      examples: 'Nissan Z (VR30DDTT), Toyota Camry TRD (2GR-FKS), Alfa Romeo Giulia Quadrifoglio.'
+    },
+    v8: {
+      id: 'v8', name: 'V8 (90°) Cross-Plane 32V', firing: '1-8-4-3-6-5-7-2',
+      layout: 'Two banks of 4 cylinders at 90°', displacementL: 5.0, strokeMM: 92,
+      peakTorqueNm: 570, peakTorqueRpm: 4800, redline: 7500, cylCount: 8,
+      balance: 'Naturally smooth (counterweighted)',
+      pros: 'Fires every 90° of crank rotation for massive low-end torque, effortless highway cruising, and iconic burble.',
+      cons: 'Heavier, wider, and higher fuel consumption than smaller turbocharged engines.',
+      examples: 'Ford Mustang GT (Coyote 5.0), Chevrolet Corvette (LT2), Mercedes-AMG M177.'
+    },
+    v12: {
+      id: 'v12', name: 'V12 (60°) DOHC 48V', firing: '1-7-5-11-3-9-6-12-2-8-4-10',
+      layout: 'Two banks of 6 cylinders at 60°', displacementL: 6.5, strokeMM: 78,
+      peakTorqueNm: 710, peakTorqueRpm: 5800, redline: 8500, cylCount: 12,
+      balance: 'Inherently perfect primary & secondary',
+      pros: 'Every 60° of crank rotation produces a power stroke. Effortlessly smooth, high-revving, exotic exhaust shriek.',
+      cons: 'Extreme length, weight, cost, and mechanical complexity with 48 valves and 4 camshafts.',
+      examples: 'Ferrari 812 Superfast, Lamborghini Revuelto, Aston Martin Valkyrie, Pagani Zonda.'
+    },
+    wankel: {
+      id: 'wankel', name: 'Wankel Twin-Rotor (13B)', firing: '2 Rotors × 3 Faces',
+      layout: 'Twin epitrochoid housings, eccentric shaft', displacementL: 1.3, strokeMM: 70,
+      peakTorqueNm: 255, peakTorqueRpm: 5000, redline: 8500, cylCount: 6,
+      balance: 'Zero reciprocating vibration',
+      pros: 'Astonishing power-to-weight ratio, ultra-compact size, very few moving parts, and buttery 8,500+ RPM revs.',
+      cons: 'Apex seal wear, higher oil/fuel consumption, and harder emissions control from elongated chambers.',
+      examples: 'Mazda RX-7 (13B-REW), Mazda RX-8 (Renesis), Mazda 787B (Le Mans Winner).'
+    }
+  };
+
+  // =========================================================================
+  // 2. APPLICATION STATE
+  // =========================================================================
+  const state = {
+    engine: 'i4',
+    mode: 'cutaway', // 'cutaway' | 'solid' | 'wireframe' | 'xray'
+    playing: true,
+    rpm: 420,
+    throttle: 55,
+    crankDeg: 0,
+    fireCount: 0,
+    lastPowerFlags: {},
+    turboAngle: 0,
+    turboEnabled: true,
+    invertOrbit: false,
+
+    layers: {
+      block: true,
+      crank: true,
+      pistons: true,
+      valvetrain: true,
+      timing: true,
+      manifolds: true,
+      flywheel: true,
+      combustion: true,
+      particles: true,
+      grid: true
+    },
+
+    // Camera with smooth trackball damping/inertia
+    yaw: 0.62,
+    pitch: 0.34,
+    zoom: 1.0,
+    velYaw: 0,
+    velPitch: 0,
+    targetYaw: null,
+    targetPitch: null,
+    targetZoom: null,
+    dragging: false,
+    lastX: 0,
+    lastY: 0,
+    pinchDist: 0,
+
+    // FPS tracking
+    fpsFrames: 0,
+    fpsLast: performance.now(),
+    fps: 60
+  };
+
+  const canvas = document.getElementById('engine-canvas');
+  const ctx = canvas.getContext('2d');
+  const wrap = document.getElementById('viewport-wrap');
+
+  // =========================================================================
+  // 3. WEB AUDIO API ENGINE SOUND SYNTHESIZER (OFF BY DEFAULT)
+  // =========================================================================
+  const audio = {
+    ctx: null,
+    osc1: null,
+    osc2: null,
+    sub: null,
+    filter: null,
+    gain: null,
+    enabled: false,
+    init() {
+      if (this.ctx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.osc1 = this.ctx.createOscillator();
+      this.osc2 = this.ctx.createOscillator();
+      this.sub = this.ctx.createOscillator();
+      this.filter = this.ctx.createBiquadFilter();
+      this.gain = this.ctx.createGain();
+
+      this.osc1.type = 'sawtooth';
+      this.osc2.type = 'triangle';
+      this.sub.type = 'sine';
+      this.filter.type = 'lowpass';
+      this.filter.Q.value = 3.2;
+      this.gain.gain.value = 0;
+
+      this.osc1.connect(this.filter);
+      this.osc2.connect(this.filter);
+      this.sub.connect(this.filter);
+      this.filter.connect(this.gain);
+      this.gain.connect(this.ctx.destination);
+
+      this.osc1.start();
+      this.osc2.start();
+      this.sub.start();
+    },
+    update() {
+      if (!this.enabled || !this.ctx) return;
+      const info = ENGINES[state.engine];
+      const cylFactor = state.engine === 'wankel' ? 3 : info.cylCount / 2;
+      const baseFreq = Math.max(18, (state.rpm / 60) * cylFactor);
+      const t = this.ctx.currentTime;
+      const vol = state.playing && state.rpm > 0 ? 0.04 + (state.throttle / 100) * 0.08 : 0.0;
+
+      this.osc1.frequency.setTargetAtTime(baseFreq, t, 0.04);
+      this.osc2.frequency.setTargetAtTime(baseFreq * 1.5, t, 0.04);
+      this.sub.frequency.setTargetAtTime(baseFreq * 0.5, t, 0.04);
+      this.filter.frequency.setTargetAtTime(140 + (state.rpm / 8500) * 950 + state.throttle * 4, t, 0.05);
+      this.gain.gain.setTargetAtTime(vol, t, 0.06);
+    },
+    toggle() {
+      this.init();
+      this.enabled = !this.enabled;
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      if (!this.enabled && this.gain && this.ctx) {
+        this.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      }
+      const btn = document.getElementById('btn-sound');
+      const dot = document.getElementById('sound-dot');
+      const lbl = document.getElementById('sound-label');
+      btn.classList.toggle('sound-on', this.enabled);
+      dot.style.background = this.enabled ? '#34d399' : '#64748b';
+      lbl.textContent = this.enabled ? 'Sound ON' : 'Sound OFF';
+    }
+  };
+
+  // =========================================================================
+  // 4. UI WIRING & HELPERS
+  // =========================================================================
+  const sliderRpm = document.getElementById('slider-rpm');
+  const sliderThrottle = document.getElementById('slider-throttle');
+  const lblRpm = document.getElementById('lbl-rpm');
+  const lblThrottle = document.getElementById('lbl-throttle');
+  const lblSpeedMode = document.getElementById('lbl-speed-mode');
+  const btnPlay = document.getElementById('btn-play');
+
+  function sliderToRpm(v) {
+    if (v <= 0) return 0;
+    const redline = ENGINES[state.engine].redline;
+    return Math.round(2 + Math.pow(v / 100, 2.4) * (redline - 2));
+  }
+
+  function updateRpmUI() {
+    state.rpm = sliderToRpm(Number(sliderRpm.value));
+    lblRpm.textContent = `${state.rpm.toLocaleString()} RPM`;
+    document.getElementById('hud-rpm').textContent = state.rpm.toLocaleString();
+    const r = state.rpm;
+    lblSpeedMode.textContent =
+      r === 0 ? 'Stopped' :
+      r < 30 ? 'Ultra Slow-Mo' :
+      r < 180 ? 'Slow Motion' :
+      r < 1400 ? 'Idle / Cruise' :
+      r < 5000 ? 'Sport Pull' : 'REDLINE!';
+  }
+
+  function syncEngineUI() {
+    const info = ENGINES[state.engine];
+    document.getElementById('hud-name').textContent = info.name;
+    document.getElementById('firing-seq').textContent = info.firing;
+    document.getElementById('firing-title').textContent =
+      state.engine === 'wankel' ? 'Rotor Chambers (13B)' : '4-Stroke Firing Order';
+
+    document.getElementById('specs-list').innerHTML = [
+      ['Layout', info.layout],
+      ['Displacement', `${info.displacementL.toFixed(1)} L`],
+      ['Stroke', `${info.strokeMM} mm`],
+      ['Peak Torque', `${info.peakTorqueNm} Nm @ ${info.peakTorqueRpm} RPM`],
+      ['Redline', `${info.redline.toLocaleString()} RPM`],
+      ['Balance', info.balance]
+    ].map(([k, v]) => `<div class="spec-row"><span class="spec-k">${k}</span><span class="spec-v">${v}</span></div>`).join('');
+
+    document.getElementById('spec-pros').textContent = info.pros;
+    document.getElementById('spec-cons').textContent = info.cons;
+    document.getElementById('spec-ex').textContent = info.examples;
+    state.lastPowerFlags = {};
+    updateRpmUI();
+  }
+
+  function selectEngine(id) {
+    if (!ENGINES[id]) return;
+    state.engine = id;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.engine === id));
+    syncEngineUI();
+  }
+
+  document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => selectEngine(b.dataset.engine)));
+
+  document.querySelectorAll('.side-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.side-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById(`pane-${tab.dataset.stab}`).classList.add('active');
+    });
+  });
+
+  document.querySelectorAll('[data-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-mode]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.mode = btn.dataset.mode;
+    });
+  });
+
+  document.querySelectorAll('[data-layer]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      state.layers[cb.dataset.layer] = cb.checked;
+      cb.parentElement.classList.toggle('on', cb.checked);
+    });
+  });
+
+  document.getElementById('opt-invert').addEventListener('change', e => {
+    state.invertOrbit = e.target.checked;
+    document.getElementById('chip-invert').classList.toggle('on', state.invertOrbit);
+  });
+  document.getElementById('opt-turbo').addEventListener('change', e => {
+    state.turboEnabled = e.target.checked;
+    document.getElementById('chip-turbo').classList.toggle('on', state.turboEnabled);
+  });
+
+  btnPlay.addEventListener('click', () => {
+    state.playing = !state.playing;
+    btnPlay.textContent = state.playing ? 'Pause' : 'Play';
+  });
+  document.getElementById('btn-step').addEventListener('click', () => {
+    state.playing = false;
+    btnPlay.textContent = 'Play';
+    state.crankDeg = (state.crankDeg + 15) % 720;
+  });
+  document.getElementById('btn-sound').addEventListener('click', () => audio.toggle());
+  document.getElementById('btn-sidebar').addEventListener('click', e => {
+    const aside = document.getElementById('sidebar');
+    const collapsed = aside.classList.toggle('collapsed');
+    e.currentTarget.classList.toggle('active', !collapsed);
+  });
+
+  sliderRpm.addEventListener('input', updateRpmUI);
+  sliderThrottle.addEventListener('input', () => {
+    state.throttle = Number(sliderThrottle.value);
+    lblThrottle.textContent = `${state.throttle}%`;
+  });
+
+  function setCameraPreset(preset) {
+    document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === preset));
+    if (preset === 'iso')    { state.targetYaw = 0.62;  state.targetPitch = 0.34;  state.targetZoom = 1.0; }
+    if (preset === 'front')  { state.targetYaw = 0.0;   state.targetPitch = 0.06;  state.targetZoom = 1.08; }
+    if (preset === 'rear')   { state.targetYaw = Math.PI; state.targetPitch = 0.1; state.targetZoom = 1.05; }
+    if (preset === 'side')   { state.targetYaw = Math.PI / 2; state.targetPitch = 0.06; state.targetZoom = 0.96; }
+    if (preset === 'top')    { state.targetYaw = 0.0;   state.targetPitch = 1.38;  state.targetZoom = 0.95; }
+    if (preset === 'inside') { state.targetYaw = 0.45;  state.targetPitch = 0.12;  state.targetZoom = 1.75; }
+  }
+  document.querySelectorAll('[data-cam]').forEach(btn => {
+    btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+  });
+  document.getElementById('btn-reset-cam').addEventListener('click', () => setCameraPreset('iso'));
+
+  // =========================================================================
+  // 5. FIXED NATURAL TRACKBALL CAMERA CONTROLS + TOUCH PINCH + KEYBOARD
+  // =========================================================================
+  // In our projection: x1 = x*cos(yaw) + z*sin(yaw).
+  // Dragging RIGHT (+dx) should rotate the front (+z) toward +x (RIGHT on screen):
+  // -> yaw -= dx * sens (natural intuitive orbit when invertOrbit is false)
+  // Dragging UP (-dy) should tilt the top toward the camera (higher pitch):
+  // -> pitch -= dy * sens
+  canvas.addEventListener('pointerdown', e => {
+    state.dragging = true;
+    state.lastX = e.clientX;
+    state.lastY = e.clientY;
+    state.velYaw = 0;
+    state.velPitch = 0;
+    state.targetYaw = null;
+    state.targetPitch = null;
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    if (!state.dragging) return;
+    const dx = e.clientX - state.lastX;
+    const dy = e.clientY - state.lastY;
+    state.lastX = e.clientX;
+    state.lastY = e.clientY;
+    const dir = state.invertOrbit ? 1 : -1;
+    const sens = 0.0072;
+    state.velYaw = dx * sens * dir;
+    state.velPitch = dy * sens * dir;
+    state.yaw += state.velYaw;
+    state.pitch = Math.max(-1.42, Math.min(1.42, state.pitch + state.velPitch));
+  });
+
+  const endDrag = () => { state.dragging = false; };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  // Scroll UP (-deltaY) => Zoom IN (+zoom)
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    state.targetZoom = null;
+    const delta = -Math.sign(e.deltaY) * 0.09;
+    state.zoom = Math.max(0.48, Math.min(2.45, state.zoom + delta));
+  }, { passive: false });
+
+  // Touch pinch-to-zoom
+  canvas.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) {
+      state.pinchDist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchmove', e => {
+    if (e.touches.length === 2 && state.pinchDist > 0) {
+      const d = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const ratio = d / state.pinchDist;
+      state.pinchDist = d;
+      state.zoom = Math.max(0.48, Math.min(2.45, state.zoom * ratio));
+    }
+  }, { passive: true });
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space') { e.preventDefault(); btnPlay.click(); }
+    else if (e.key === 'r' || e.key === 'R') setCameraPreset('iso');
+    else if (e.key === '1') selectEngine('i4');
+    else if (e.key === '2') selectEngine('boxer');
+    else if (e.key === '3') selectEngine('v6');
+    else if (e.key === '4') selectEngine('v8');
+    else if (e.key === '5') selectEngine('v12');
+    else if (e.key === '6') selectEngine('wankel');
+    else if (e.key === 'ArrowUp') { sliderRpm.value = Math.min(100, Number(sliderRpm.value) + 4); updateRpmUI(); }
+    else if (e.key === 'ArrowDown') { sliderRpm.value = Math.max(0, Number(sliderRpm.value) - 4); updateRpmUI(); }
+  });
+
+  // =========================================================================
+  // 6. SOFTWARE 3D RENDERING ENGINE (PROJECTION, LIGHTING, Z-SORTING)
+  // =========================================================================
+  function project(x, y, z, w, h) {
+    const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+    const x1 = x * cy + z * sy;
+    const z1 = -x * sy + z * cy;
+    const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+    const y2 = y * cp - z1 * sp;
+    const z2 = y * sp + z1 * cp;
+
+    const camDist = 960;
+    const fov = Math.min(w, h) * 1.18 * state.zoom;
+    const denom = Math.max(80, camDist + z2);
+    const s = fov / denom;
+    return { x: w * 0.5 + x1 * s, y: h * 0.5 - y2 * s, z: z2, s };
+  }
+
+  function shadeHex(hex, factor) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = Math.min(255, Math.max(0, Math.round(((n >> 16) & 255) * factor)));
+    const g = Math.min(255, Math.max(0, Math.round(((n >> 8) & 255) * factor)));
+    const b = Math.min(255, Math.max(0, Math.round((n & 255) * factor)));
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function drawLine3D(a, b, color, width, w, h, alpha = 1) {
+    const p1 = project(a[0], a[1], a[2], w, h);
+    const p2 = project(b[0], b[1], b[2], w, h);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawFloorGrid(w, h, y) {
+    if (!state.layers.grid) return;
+    const size = 320, step = 40;
+    for (let i = -size; i <= size; i += step) {
+      const major = i === 0 || i % 160 === 0;
+      const col = major ? 'rgba(56, 189, 248, 0.22)' : 'rgba(56, 72, 102, 0.22)';
+      drawLine3D([i, y, -size], [i, y, size], col, major ? 1.2 : 0.8, w, h);
+      drawLine3D([-size, y, i], [size, y, i], col, major ? 1.2 : 0.8, w, h);
+    }
+  }
+
+  function drawDisc3D(center, u, v, r, fill, stroke, w, h, segs = 18, alpha = 1) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const ca = Math.cos(a) * r, sa = Math.sin(a) * r;
+      const p = project(
+        center[0] + u[0] * ca + v[0] * sa,
+        center[1] + u[1] * ca + v[1] * sa,
+        center[2] + u[2] * ca + v[2] * sa, w, h
+      );
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+    ctx.restore();
+  }
+
+  function drawCylinder3D(base, dir, radius, height, baseHex, topHex, stroke, w, h, alpha = 1, segs = 14) {
+    const ref = Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    const ux = dir[1] * ref[2] - dir[2] * ref[1];
+    const uy = dir[2] * ref[0] - dir[0] * ref[2];
+    const uz = dir[0] * ref[1] - dir[1] * ref[0];
+    const ul = Math.hypot(ux, uy, uz) || 1;
+    const u = [ux / ul, uy / ul, uz / ul];
+    const v = [dir[1] * u[2] - dir[2] * u[1], dir[2] * u[0] - dir[0] * u[2], dir[0] * u[1] - dir[1] * u[0]];
+    const top = [base[0] + dir[0] * height, base[1] + dir[1] * height, base[2] + dir[2] * height];
+
+    if (state.mode === 'wireframe') {
+      drawDisc3D(base, u, v, radius, null, stroke || '#38bdf8', w, h, segs, alpha);
+      drawDisc3D(top, u, v, radius, null, stroke || '#38bdf8', w, h, segs, alpha);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const ox = (u[0] * Math.cos(a) + v[0] * Math.sin(a)) * radius;
+        const oy = (u[1] * Math.cos(a) + v[1] * Math.sin(a)) * radius;
+        const oz = (u[2] * Math.cos(a) + v[2] * Math.sin(a)) * radius;
+        drawLine3D([base[0] + ox, base[1] + oy, base[2] + oz], [top[0] + ox, top[1] + oy, top[2] + oz], stroke || '#38bdf8', 0.9, w, h, alpha);
+      }
+      return;
+    }
+
+    const quads = [];
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const am = (a0 + a1) * 0.5;
+      const nx = u[0] * Math.cos(am) + v[0] * Math.sin(am);
+      const ny = u[1] * Math.cos(am) + v[1] * Math.sin(am);
+      const nz = u[2] * Math.cos(am) + v[2] * Math.sin(am);
+      // Simple directional light from top-front-right
+      const lum = 0.55 + Math.max(0, nx * 0.45 + ny * 0.72 + nz * 0.52) * 0.65;
+
+      const p00 = project(base[0] + (u[0]*Math.cos(a0)+v[0]*Math.sin(a0))*radius, base[1] + (u[1]*Math.cos(a0)+v[1]*Math.sin(a0))*radius, base[2] + (u[2]*Math.cos(a0)+v[2]*Math.sin(a0))*radius, w, h);
+      const p01 = project(base[0] + (u[0]*Math.cos(a1)+v[0]*Math.sin(a1))*radius, base[1] + (u[1]*Math.cos(a1)+v[1]*Math.sin(a1))*radius, base[2] + (u[2]*Math.cos(a1)+v[2]*Math.sin(a1))*radius, w, h);
+      const p11 = project(top[0]  + (u[0]*Math.cos(a1)+v[0]*Math.sin(a1))*radius, top[1]  + (u[1]*Math.cos(a1)+v[1]*Math.sin(a1))*radius, top[2]  + (u[2]*Math.cos(a1)+v[2]*Math.sin(a1))*radius, w, h);
+      const p10 = project(top[0]  + (u[0]*Math.cos(a0)+v[0]*Math.sin(a0))*radius, top[1]  + (u[1]*Math.cos(a0)+v[1]*Math.sin(a0))*radius, top[2]  + (u[2]*Math.cos(a0)+v[2]*Math.sin(a0))*radius, w, h);
+      quads.push({ p00, p01, p11, p10, z: (p00.z + p01.z + p11.z + p10.z) * 0.25, lum });
+    }
+    quads.sort((a, b) => b.z - a.z);
+
+    ctx.save();
+    ctx.globalAlpha = state.mode === 'xray' ? Math.min(alpha, 0.25) : alpha;
+    for (const q of quads) {
+      ctx.beginPath();
+      ctx.moveTo(q.p00.x, q.p00.y);
+      ctx.lineTo(q.p01.x, q.p01.y);
+      ctx.lineTo(q.p11.x, q.p11.y);
+      ctx.lineTo(q.p10.x, q.p10.y);
+      ctx.closePath();
+      if (baseHex) {
+        ctx.fillStyle = baseHex.startsWith('#') ? shadeHex(baseHex, q.lum) : baseHex;
+        ctx.fill();
+      }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 0.55; ctx.stroke(); }
+    }
+    ctx.restore();
+    if (topHex) drawDisc3D(top, u, v, radius, topHex, stroke, w, h, segs, state.mode === 'xray' ? alpha * 0.35 : alpha);
+  }
+
+  // =========================================================================
+  // 7. CYLINDER LAYOUTS & 4-STROKE KINEMATICS
+  // =========================================================================
+  function getStrokePhase(cycleDeg) {
+    const d = ((cycleDeg % 720) + 720) % 720;
+    if (d < 180) return { name: 'Intake',   color: '#38bdf8', bg: 'rgba(56,189,248,0.16)',  idx: 0, prog: d / 180 };
+    if (d < 360) return { name: 'Compress', color: '#fbbf24', bg: 'rgba(251,191,36,0.16)',  idx: 1, prog: (d - 180) / 180 };
+    if (d < 540) return { name: 'Power',    color: '#fb7185', bg: 'rgba(249,115,22,0.26)',  idx: 2, prog: (d - 360) / 180 };
+    return             { name: 'Exhaust',  color: '#94a3b8', bg: 'rgba(148,163,184,0.16)', idx: 3, prog: (d - 540) / 180 };
+  }
+
+  function getCylinders(type) {
+    if (type === 'i4') {
+      return [
+        { label: 'C1', z: -135, bank: 0, offset: 0,   crank: 0 },
+        { label: 'C2', z: -45,  bank: 0, offset: 540, crank: 180 },
+        { label: 'C3', z:  45,  bank: 0, offset: 180, crank: 180 },
+        { label: 'C4', z:  135, bank: 0, offset: 360, crank: 0 }
+      ];
+    }
+    if (type === 'boxer') {
+      return [
+        { label: 'C1', z: -90, bank:  Math.PI/2, offset: 0,   crank: 0 },
+        { label: 'C2', z: -48, bank: -Math.PI/2, offset: 540, crank: 180 },
+        { label: 'C3', z:  48, bank:  Math.PI/2, offset: 180, crank: 180 },
+        { label: 'C4', z:  90, bank: -Math.PI/2, offset: 360, crank: 0 }
+      ];
+    }
+    if (type === 'v6') {
+      const v = Math.PI / 6; // 60° V-angle
+      return [
+        { label: 'C1', z: -110, bank: -v, offset: 0,   crank: 0 },
+        { label: 'C2', z: -92,  bank:  v, offset: 120, crank: 120 },
+        { label: 'C3', z: -10,  bank: -v, offset: 240, crank: 240 },
+        { label: 'C4', z:  8,   bank:  v, offset: 360, crank: 0 },
+        { label: 'C5', z:  90,  bank: -v, offset: 480, crank: 120 },
+        { label: 'C6', z:  108, bank:  v, offset: 600, crank: 240 }
+      ];
+    }
+    if (type === 'v8') {
+      const v = Math.PI / 4; // 90° V-angle
+      return [
+        { label: 'C1', z: -144, bank: -v, offset: 0,   crank: 0 },
+        { label: 'C2', z: -126, bank:  v, offset: 630, crank: 90 },
+        { label: 'C3', z: -50,  bank: -v, offset: 270, crank: 270 },
+        { label: 'C4', z: -32,  bank:  v, offset: 180, crank: 180 },
+        { label: 'C5', z:  44,  bank: -v, offset: 450, crank: 90 },
+        { label: 'C6', z:  62,  bank:  v, offset: 360, crank: 0 },
+        { label: 'C7', z:  138, bank: -v, offset: 540, crank: 180 },
+        { label: 'C8', z:  156, bank:  v, offset: 90,  crank: 270 }
+      ];
+    }
+    // V12 (60° V-angle)
+    const v = Math.PI / 6;
+    const arr = [];
+    const offsets = [0, 420, 240, 600, 120, 540, 60, 480, 300, 660, 180, 360];
+    for (let i = 0; i < 6; i++) {
+      const z = -195 + i * 74;
+      arr.push({ label: `C${i*2+1}`, z,      bank: -v, offset: offsets[i*2],   crank: offsets[i*2] % 360 });
+      arr.push({ label: `C${i*2+2}`, z: z+16, bank:  v, offset: offsets[i*2+1], crank: offsets[i*2+1] % 360 });
+    }
+    return arr;
+  }
+
+  // =========================================================================
+  // 8. PISTON ENGINE SUB-ASSEMBLIES RENDERER
+  // =========================================================================
+  function renderPistonEngine(w, h) {
+    const cyls = getCylinders(state.engine);
+    const crankR = 30;
+    const rodL = 90;
+    const boreR = state.engine === 'v12' ? 21 : (state.engine === 'v8' ? 26 : 29);
+    const pistonH = 24;
+    const cylLen = 108;
+    const cylBaseDist = 66;
+    const cylTopDist = cylBaseDist + cylLen;
+    const zMin = cyls[0].z - 38;
+    const zMax = cyls[cyls.length - 1].z + 38;
+
+    drawFloorGrid(w, h, -135);
+
+    // Oil Sump / Pan at bottom
+    if (state.layers.block) {
+      const sumpAlpha = state.mode === 'solid' ? 0.8 : 0.22;
+      drawCylinder3D([0, -76, zMin - 6], [0, 0, 1], 48, (zMax - zMin) + 12, '#1e293b', null, '#334155', w, h, sumpAlpha, 10);
+    }
+
+    // Main Crankshaft spine
+    if (state.layers.crank) {
+      drawLine3D([0, 0, zMin - 18], [0, 0, zMax + 26], '#64748b', 7, w, h, 0.95);
+    }
+
+    // Rear Heavy Flywheel with starter ring gear teeth
+    if (state.layers.flywheel) {
+      const fwZ = zMax + 26;
+      const fwR = 64;
+      const fwA = (state.crankDeg * Math.PI) / 180;
+      drawCylinder3D([0, 0, fwZ], [0, 0, 1], fwR, 14, '#334155', '#475569', '#64748b', w, h, state.mode === 'wireframe' ? 0.85 : 0.9, 24);
+      // Rotating gear teeth markers
+      for (let i = 0; i < 16; i++) {
+        const a = fwA + (i / 16) * Math.PI * 2;
+        const x1 = Math.cos(a) * (fwR - 2), y1 = Math.sin(a) * (fwR - 2);
+        const x2 = Math.cos(a) * (fwR + 5), y2 = Math.sin(a) * (fwR + 5);
+        drawLine3D([x1, y1, fwZ + 7], [x2, y2, fwZ + 7], '#94a3b8', 2.4, w, h);
+      }
+    }
+
+    // Front Timing Assembly (Crank Pulley + Moving Belt)
+    if (state.layers.timing) {
+      const tZ = zMin - 20;
+      const crankAngle = (state.crankDeg * Math.PI) / 180;
+      drawCylinder3D([0, 0, tZ - 6], [0, 0, 1], 26, 10, '#475569', '#94a3b8', '#cbd5e1', w, h, 0.95, 16);
+      const uniqueBanks = [...new Set(cyls.map(c => c.bank))];
+      uniqueBanks.forEach(bank => {
+        const dir = [Math.sin(bank), Math.cos(bank), 0];
+        const perp = [Math.cos(bank), -Math.sin(bank), 0];
+        [-15, 15].forEach(off => {
+          const cx = dir[0] * (cylTopDist + 32) + perp[0] * off;
+          const cy = dir[1] * (cylTopDist + 32) + perp[1] * off;
+          drawCylinder3D([cx, cy, tZ - 5], [0, 0, 1], 18, 8, '#334155', '#64748b', '#38bdf8', w, h, 0.92, 12);
+          // Belt legs
+          drawLine3D([cx + perp[0]*15, cy + perp[1]*15, tZ], [perp[0]*18, perp[1]*18, tZ], '#f97316', 2.5, w, h, 0.72);
+          // Cam gear spoke rotating at 0.5x crank speed
+          const ca = crankAngle * 0.5;
+          drawLine3D([cx, cy, tZ + 4], [cx + Math.cos(ca)*15, cy + Math.sin(ca)*15, tZ + 4], '#38bdf8', 2.2, w, h);
+        });
+      });
+    }
+
+    // Optional Turbocharger on Exhaust Side
+    if (state.turboEnabled) {
+      const tPos = [98, 42, 0];
+      drawCylinder3D([tPos[0] - 14, tPos[1], tPos[2]], [1, 0, 0], 26, 28, '#991b1b', '#f97316', '#fca5a5', w, h, 0.86, 16);
+      drawCylinder3D([tPos[0] - 42, tPos[1], tPos[2]], [1, 0, 0], 22, 24, '#475569', '#94a3b8', '#cbd5e1', w, h, 0.88, 16);
+      const ta = state.turboAngle;
+      for (let i = 0; i < 6; i++) {
+        const a = ta + (i / 6) * Math.PI * 2;
+        drawLine3D([tPos[0] - 43, tPos[1], tPos[2]], [tPos[0] - 43, tPos[1] + Math.sin(a)*16, tPos[2] + Math.cos(a)*16], '#e2e8f0', 2, w, h);
+      }
+    }
+
+    // Sort cylinders back-to-front by camera Z
+    const sorted = cyls.map(c => ({ c, depth: project(0, 0, c.z, w, h).z })).sort((a, b) => b.depth - a.depth);
+    const cycleItems = [];
+
+    for (const { c } of sorted) {
+      const dir = [Math.sin(c.bank), Math.cos(c.bank), 0];
+      const perp = [Math.cos(c.bank), -Math.sin(c.bank), 0];
+      const thetaDeg = state.crankDeg + c.offset;
+      const thetaRad = ((state.crankDeg + c.crank) * Math.PI) / 180;
+      const phase = getStrokePhase(thetaDeg);
+
+      if (phase.idx === 2 && !state.lastPowerFlags[c.label]) state.fireCount++;
+      state.lastPowerFlags[c.label] = phase.idx === 2;
+      cycleItems.push({ label: c.label, phase });
+
+      const pin = [Math.sin(thetaRad) * crankR, Math.cos(thetaRad) * crankR, c.z];
+      const rel = thetaRad - c.bank;
+      const sDist = crankR * Math.cos(rel) + Math.sqrt(Math.max(1, rodL * rodL - (crankR * Math.sin(rel)) ** 2));
+      const wrist = [dir[0] * sDist, dir[1] * sDist, c.z];
+      const pTop = sDist + pistonH * 0.55;
+      const pBase = [dir[0] * (sDist - pistonH * 0.45), dir[1] * (sDist - pistonH * 0.45), c.z];
+
+      // Crankshaft web & counterweight
+      if (state.layers.crank) {
+        drawLine3D([0, 0, c.z], pin, '#64748b', 7, w, h);
+        const cw = [-Math.sin(thetaRad) * crankR * 0.78, -Math.cos(thetaRad) * crankR * 0.78, c.z];
+        drawLine3D([0, 0, c.z], cw, '#334155', 10, w, h);
+      }
+
+      // Connecting rod & piston with compression rings
+      if (state.layers.pistons) {
+        drawLine3D(pin, wrist, '#cbd5e1', 5, w, h);
+        const pinP = project(pin[0], pin[1], pin[2], w, h);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath(); ctx.arc(pinP.x, pinP.y, Math.max(2, 3.6 * pinP.s), 0, Math.PI * 2); ctx.fill();
+        drawCylinder3D(pBase, dir, boreR - 2.2, pistonH, '#94a3b8', '#e2e8f0', '#475569', w, h, 0.96, 12);
+      }
+
+      // Combustion Chamber Volumetric Glow
+      if (state.layers.combustion && state.mode !== 'solid') {
+        const chLen = Math.max(6, cylTopDist - pTop);
+        const chBase = [dir[0] * pTop, dir[1] * pTop, c.z];
+        const th = 0.5 + (state.throttle / 100) * 0.5;
+        let col = `rgba(56,189,248,${0.26 * th})`;
+        if (phase.idx === 1) col = `rgba(251,191,36,${(0.2 + phase.prog * 0.35) * th})`;
+        else if (phase.idx === 2) col = `rgba(255,107,43,${Math.max(0.12, (0.68 - phase.prog * 0.45) * th)})`;
+        else if (phase.idx === 3) col = `rgba(148,163,184,0.22)`;
+        drawCylinder3D(chBase, dir, boreR - 2.6, chLen, col, null, null, w, h, 0.88, 12);
+      }
+
+      // Cylinder Block Sleeve
+      if (state.layers.block) {
+        const alpha = state.mode === 'cutaway' ? 0.22 : (state.mode === 'solid' ? 0.85 : 0.65);
+        drawCylinder3D(
+          [dir[0] * cylBaseDist, dir[1] * cylBaseDist, c.z], dir, boreR + 1.5, cylLen,
+          state.mode === 'solid' ? '#334155' : 'rgba(100,116,139,0.2)',
+          state.mode === 'solid' ? '#475569' : 'rgba(148,163,184,0.12)',
+          state.mode === 'wireframe' ? '#38bdf8' : 'rgba(148,163,184,0.42)',
+          w, h, alpha, 12
+        );
+      }
+
+      // Manifolds & Airflow Particle Pulses
+      if (state.layers.manifolds) {
+        const inA = [dir[0] * (cylTopDist + 8) - perp[0] * 14, dir[1] * (cylTopDist + 8) - perp[1] * 14, c.z];
+        const inB = [inA[0] - perp[0] * 38, inA[1] - perp[1] * 38, c.z];
+        drawLine3D(inA, inB, '#0284c7', 5, w, h, 0.55);
+        const exA = [dir[0] * (cylTopDist + 8) + perp[0] * 14, dir[1] * (cylTopDist + 8) + perp[1] * 14, c.z];
+        const exB = [exA[0] + perp[0] * 42, exA[1] + perp[1] * 42, c.z];
+        drawLine3D(exA, exB, '#9a3412', 5, w, h, 0.6);
+
+        if (state.layers.particles) {
+          if (phase.idx === 0) {
+            const t = phase.prog;
+            const px = inB[0] + (inA[0] - inB[0]) * t, py = inB[1] + (inA[1] - inB[1]) * t;
+            const pp = project(px, py, c.z, w, h);
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath(); ctx.arc(pp.x, pp.y, Math.max(2, 4 * pp.s), 0, Math.PI * 2); ctx.fill();
+          } else if (phase.idx === 3) {
+            const t = phase.prog;
+            const px = exA[0] + (exB[0] - exA[0]) * t, py = exA[1] + (exB[1] - exA[1]) * t;
+            const pp = project(px, py, c.z, w, h);
+            ctx.fillStyle = '#cbd5e1';
+            ctx.beginPath(); ctx.arc(pp.x, pp.y, Math.max(2, 4.2 * pp.s), 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+
+      // DOHC Valvetrain + Compressing Valve Springs
+      if (state.layers.valvetrain) {
+        const inLift = phase.idx === 0 ? Math.sin(phase.prog * Math.PI) * 14 : 0;
+        const exLift = phase.idx === 3 ? Math.sin(phase.prog * Math.PI) * 14 : 0;
+        const vInTop = [dir[0] * (cylTopDist + 26) - perp[0] * 10, dir[1] * (cylTopDist + 26) - perp[1] * 10, c.z];
+        const vInBot = [dir[0] * (cylTopDist - 2 - inLift) - perp[0] * 10, dir[1] * (cylTopDist - 2 - inLift) - perp[1] * 10, c.z];
+        drawLine3D(vInTop, vInBot, '#38bdf8', 3, w, h);
+
+        const vExTop = [dir[0] * (cylTopDist + 26) + perp[0] * 10, dir[1] * (cylTopDist + 26) + perp[1] * 10, c.z];
+        const vExBot = [dir[0] * (cylTopDist - 2 - exLift) + perp[0] * 10, dir[1] * (cylTopDist - 2 - exLift) + perp[1] * 10, c.z];
+        drawLine3D(vExTop, vExBot, '#94a3b8', 3, w, h);
+      }
+
+      // Spark Plug Arc Flash
+      if (state.layers.combustion && phase.idx === 2 && phase.prog < 0.22) {
+        const sp = project(dir[0] * (cylTopDist - 3), dir[1] * (cylTopDist - 3), c.z, w, h);
+        const r = (1 - phase.prog / 0.22) * 26 * sp.s + 6;
+        const gr = ctx.createRadialGradient(sp.x, sp.y, 1, sp.x, sp.y, r);
+        gr.addColorStop(0, '#ffffff');
+        gr.addColorStop(0.35, 'rgba(251,146,60,0.95)');
+        gr.addColorStop(1, 'rgba(249,115,22,0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    cycleItems.sort((a, b) => Number(a.label.slice(1)) - Number(b.label.slice(1)));
+    updateFiringGrid(cycleItems);
+  }
+
+  // =========================================================================
+  // 9. WANKEL TWIN-ROTOR (13B) RENDERER
+  // =========================================================================
+  function renderWankel(w, h) {
+    drawFloorGrid(w, h, -135);
+    const R = 78, e = 16, segs = 64;
+    const eAng = (state.crankDeg * Math.PI) / 180;
+    const rAng = eAng / 3;
+
+    const pPhase = Math.floor((((state.crankDeg % 360) + 360) % 360) / 120);
+    if (pPhase === 0 && !state.lastPowerFlags.wankel) state.fireCount++;
+    state.lastPowerFlags.wankel = pPhase === 0;
+
+    [-46, 46].forEach((zCenter, idx) => {
+      const aOff = idx * Math.PI;
+      const ea = eAng + aOff, ra = ea / 3;
+      const cx = e * Math.cos(ea), cy = e * Math.sin(ea);
+      const drawRing = (z, stroke) => {
+        ctx.beginPath();
+        for (let i = 0; i <= segs; i++) {
+          const t = (i / segs) * Math.PI * 2;
+          const p = project(R * Math.cos(t) + e * Math.cos(3 * t), R * Math.sin(t) + e * Math.sin(3 * t), z, w, h);
+          if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        }
+        ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke();
+      };
+      if (state.layers.block) {
+        drawRing(zCenter - 22, state.mode === 'wireframe' ? '#38bdf8' : 'rgba(148,163,184,0.45)');
+        drawRing(zCenter + 22, state.mode === 'wireframe' ? '#38bdf8' : 'rgba(148,163,184,0.75)');
+      }
+
+      if (state.layers.pistons) {
+        const rotorR = R - 2;
+        const pts = [];
+        for (let i = 0; i <= 42; i++) {
+          const s = (i / 42) * 3, side = Math.floor(s) % 3, t = s - Math.floor(s);
+          const a0 = ra + (side * 2 * Math.PI) / 3, a1 = ra + (((side + 1) % 3) * 2 * Math.PI) / 3;
+          const am = (a0 + a1) * 0.5, bulge = 11 * Math.sin(t * Math.PI);
+          pts.push([cx + Math.cos(a0)*rotorR*(1-t) + Math.cos(a1)*rotorR*t + Math.cos(am)*bulge,
+                    cy + Math.sin(a0)*rotorR*(1-t) + Math.sin(a1)*rotorR*t + Math.sin(am)*bulge]);
+        }
+        ctx.beginPath();
+        pts.forEach(([x, y], i) => { const p = project(x, y, zCenter, w, h); if (i===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y); });
+        ctx.closePath();
+        if (state.mode !== 'wireframe') { ctx.fillStyle = 'rgba(148,163,184,0.58)'; ctx.fill(); }
+        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2; ctx.stroke();
+
+        // Apex seals
+        for (let i = 0; i < 3; i++) {
+          const a = ra + (i * 2 * Math.PI) / 3;
+          drawLine3D([cx + Math.cos(a)*rotorR, cy + Math.sin(a)*rotorR, zCenter-18],
+                     [cx + Math.cos(a)*rotorR, cy + Math.sin(a)*rotorR, zCenter+18], '#fbbf24', 4, w, h);
+        }
+      }
+      if (state.layers.combustion && ((state.crankDeg + idx * 180) % 120) < 30) {
+        const sp = project(0, -82, zCenter, w, h);
+        const gr = ctx.createRadialGradient(sp.x, sp.y, 1, sp.x, sp.y, 26 * sp.s);
+        gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, 'rgba(251,146,60,0.9)'); gr.addColorStop(1, 'rgba(249,115,22,0)');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(sp.x, sp.y, 26 * sp.s, 0, Math.PI * 2); ctx.fill();
+      }
+    });
+
+    if (state.layers.crank) {
+      drawLine3D([0, 0, -90], [0, 0, 90], '#64748b', 8, w, h);
+    }
+
+    updateFiringGrid([
+      { label: 'R1-A', phase: getStrokePhase(state.crankDeg * 2) },
+      { label: 'R1-B', phase: getStrokePhase(state.crankDeg * 2 + 240) },
+      { label: 'R1-C', phase: getStrokePhase(state.crankDeg * 2 + 480) },
+      { label: 'R2-A', phase: getStrokePhase(state.crankDeg * 2 + 120) },
+      { label: 'R2-B', phase: getStrokePhase(state.crankDeg * 2 + 360) },
+      { label: 'R2-C', phase: getStrokePhase(state.crankDeg * 2 + 600) }
+    ]);
+  }
+
+  // =========================================================================
+  // 10. LIVE TELEMETRY, FIRING STRIP, SVG P-V DIAGRAM & OSCILLOSCOPE
+  // =========================================================================
+  const cylGrid = document.getElementById('cyl-grid');
+  function updateFiringGrid(items) {
+    cylGrid.innerHTML = items.map(it => `
+      <div class="cyl-card" style="border-color:${it.phase.color}55;background:${it.phase.bg}">
+        <div class="cyl-top">
+          <span class="cyl-name">${it.label}</span>
+          <span class="cyl-badge" style="color:${it.phase.color}">${it.phase.name}</span>
+        </div>
+        <div class="cyl-bar-bg">
+          <div class="cyl-bar-fill" style="width:${Math.round(it.phase.prog*100)}%;background:${it.phase.color}"></div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function updateTelemetryAndGraphs() {
+    const info = ENGINES[state.engine];
+    const th = state.throttle / 100;
+    const rpmNorm = state.rpm / info.redline;
+    const torqueCurve = Math.max(0.25, 1 - Math.pow((rpmNorm - 0.62) * 1.6, 2));
+    const torque = Math.round(info.peakTorqueNm * torqueCurve * (0.18 + th * 0.82));
+    const hp = Math.round((torque * state.rpm) / 7127);
+    const pistonSpeed = (2 * (info.strokeMM / 1000) * state.rpm) / 60;
+    const fireFreq = (state.rpm / 60) * (state.engine === 'wankel' ? 3 : info.cylCount / 2);
+    const oilBar = Math.min(6.2, 0.9 + rpmNorm * 4.8);
+    const temp = Math.round(86 + th * 9 + rpmNorm * 7);
+    const afr = (14.7 - th * 2.1).toFixed(1);
+
+    document.getElementById('t-torque').innerHTML = `${torque} <span class="stat-u">Nm</span>`;
+    document.getElementById('t-hp').innerHTML = `${hp} <span class="stat-u">HP</span>`;
+    document.getElementById('t-pspeed').innerHTML = `${pistonSpeed.toFixed(1)} <span class="stat-u">m/s</span>`;
+    document.getElementById('t-freq').innerHTML = `${fireFreq.toFixed(1)} <span class="stat-u">Hz</span>`;
+    document.getElementById('t-oil').innerHTML = `${oilBar.toFixed(1)} <span class="stat-u">bar</span>`;
+    document.getElementById('t-temp').innerHTML = `${temp} <span class="stat-u">°C</span>`;
+    document.getElementById('t-afr').innerHTML = `${afr} <span class="stat-u">:1</span>`;
+    document.getElementById('t-fires').textContent = state.fireCount.toLocaleString();
+
+    // SVG P-V Indicator Diagram
+    const pvSvg = document.getElementById('svg-pv');
+    const cr = 10.5;
+    let pvPath = '';
+    for (let i = 0; i <= 72; i++) {
+      const deg = (i / 72) * 720;
+      const rad = (deg * Math.PI) / 180;
+      const v = 0.1 + 0.9 * ((1 - Math.cos(rad)) * 0.5);
+      let p = 0.08;
+      if (deg >= 180 && deg < 360) p = 0.08 + Math.pow((deg - 180) / 180, 2.5) * 0.35;
+      else if (deg >= 360 && deg < 540) p = 0.12 + (0.78 * th + 0.12) * Math.exp(-((deg - 360) / 55));
+      const x = 24 + v * 280;
+      const y = 136 - Math.min(1, p) * 116;
+      pvPath += (i === 0 ? `M${x},${y}` : `L${x},${y}`);
+    }
+    const cRad = (state.crankDeg * Math.PI) / 180;
+    const cv = 0.1 + 0.9 * ((1 - Math.cos(cRad)) * 0.5);
+    let cp = 0.08;
+    if (state.crankDeg >= 180 && state.crankDeg < 360) cp = 0.08 + Math.pow((state.crankDeg - 180) / 180, 2.5) * 0.35;
+    else if (state.crankDeg >= 360 && state.crankDeg < 540) cp = 0.12 + (0.78 * th + 0.12) * Math.exp(-((state.crankDeg - 360) / 55));
+    const dx = 24 + cv * 280, dy = 136 - Math.min(1, cp) * 116;
+    pvSvg.innerHTML = `
+      <line x1="22" y1="138" x2="310" y2="138" stroke="#334155" stroke-width="1"/>
+      <line x1="22" y1="12" x2="22" y2="138" stroke="#334155" stroke-width="1"/>
+      <path d="${pvPath}" fill="rgba(249,115,22,0.12)" stroke="#f97316" stroke-width="2"/>
+      <circle cx="${dx}" cy="${dy}" r="4.5" fill="#fff" stroke="#f97316" stroke-width="2"/>
+      <text x="275" y="150" fill="#64748b" font-size="9">Vol →</text>
+      <text x="26" y="20" fill="#64748b" font-size="9">P ↑</text>
+    `;
+
+    // SVG Crank Angle Oscilloscope (0-720°)
+    const scSvg = document.getElementById('svg-scope');
+    let posPath = '', inPath = '', exPath = '';
+    for (let i = 0; i <= 72; i++) {
+      const deg = (i / 72) * 720;
+      const x = 10 + (deg / 720) * 300;
+      const posY = 128 - (0.5 + 0.5 * Math.cos((deg * Math.PI) / 180)) * 96;
+      const inY = 134 - (deg < 180 ? Math.sin((deg / 180) * Math.PI) : 0) * 56;
+      const exY = 134 - (deg >= 540 ? Math.sin(((deg - 540) / 180) * Math.PI) : 0) * 56;
+      posPath += (i === 0 ? `M${x},${posY}` : `L${x},${posY}`);
+      inPath += (i === 0 ? `M${x},${inY}` : `L${x},${inY}`);
+      exPath += (i === 0 ? `M${x},${exY}` : `L${x},${exY}`);
+    }
+    const cx = 10 + (state.crankDeg / 720) * 300;
+    scSvg.innerHTML = `
+      <path d="${inPath}" fill="none" stroke="#38bdf8" stroke-width="1.6" opacity="0.85"/>
+      <path d="${exPath}" fill="none" stroke="#94a3b8" stroke-width="1.6" opacity="0.85"/>
+      <path d="${posPath}" fill="none" stroke="#fbbf24" stroke-width="2"/>
+      <line x1="${cx}" y1="8" x2="${cx}" y2="142" stroke="#f97316" stroke-width="1.5" stroke-dasharray="3 2"/>
+      <text x="12" y="150" fill="#64748b" font-size="8.5">0°</text>
+      <text x="155" y="150" fill="#64748b" font-size="8.5">360°</text>
+      <text x="292" y="150" fill="#64748b" font-size="8.5">720°</text>
+    `;
+  }
+
+  // =========================================================================
+  // 11. MAIN ANIMATION LOOP
+  // =========================================================================
+  let lastT = performance.now();
+  function resize() {
+    const r = wrap.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(200, Math.floor(r.width * dpr));
+    const h = Math.max(200, Math.floor(r.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  }
+  window.addEventListener('resize', resize);
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+
+    // Camera inertia & smooth preset lerp
+    if (!state.dragging) {
+      if (state.targetYaw !== null) {
+        state.yaw += (state.targetYaw - state.yaw) * 0.12;
+        state.pitch += (state.targetPitch - state.pitch) * 0.12;
+        state.zoom += (state.targetZoom - state.zoom) * 0.12;
+        if (Math.abs(state.targetYaw - state.yaw) < 0.002 && Math.abs(state.targetZoom - state.zoom) < 0.002) {
+          state.targetYaw = null;
+        }
+      } else {
+        state.yaw += state.velYaw;
+        state.pitch = Math.max(-1.42, Math.min(1.42, state.pitch + state.velPitch));
+        state.velYaw *= 0.9;
+        state.velPitch *= 0.9;
+      }
+    }
+
+    if (state.playing && state.rpm > 0) {
+      const degPerSec = (state.rpm / 60) * 360 * (state.rpm > 1400 ? 0.12 : 0.4);
+      state.crankDeg = (state.crankDeg + degPerSec * dt) % 720;
+      state.turboAngle += dt * (4 + state.rpm * 0.012);
+    }
+
+    resize();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (state.engine === 'wankel') renderWankel(canvas.width, canvas.height);
+    else renderPistonEngine(canvas.width, canvas.height);
+
+    document.getElementById('hud-angle').textContent = `${Math.round(state.crankDeg)}°`;
+    audio.update();
+    updateTelemetryAndGraphs();
+
+    state.fpsFrames++;
+    if (now - state.fpsLast >= 500) {
+      state.fps = Math.round((state.fpsFrames * 1000) / (now - state.fpsLast));
+      document.getElementById('hud-fps').textContent = state.fps;
+      state.fpsFrames = 0;
+      state.fpsLast = now;
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  syncEngineUI();
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
